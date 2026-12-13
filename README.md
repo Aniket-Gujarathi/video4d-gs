@@ -95,9 +95,13 @@ pipeline from the raw video. The dataset's own poses are not used.
 | static 3DGS, 10k its, `-r 2` | **22.9 dB** PSNR on 21 held-out frames, 2m |
 | 4D (this repo), 10k its, `-r 2` | **31.6 dB** PSNR on the same frames, 6m45s |
 | `run.py --iterations 10000 -r 2 --eval`, then `render.py` + `metrics.py` | 31.7 dB PSNR · 0.913 SSIM · 0.092 LPIPS |
+| static 3DGS, full res (521×941), 20k its | 23.3 dB PSNR · 0.792 SSIM · 0.290 LPIPS, 8m |
+| `run.py --eval` (defaults: full res, 20k its) | **30.4 dB** PSNR · 0.851 SSIM · 0.159 LPIPS, 27m end to end, 4.7 GB peak VRAM |
 
 These numbers come from our own SfM poses and train/test split, so they are
 not comparable with the HyperNeRF or 4DGS papers.
+Rows at different resolutions are not comparable with each other either:
+full-resolution scores include fine detail that downsampling removes.
 
 ## Repository layout
 
