@@ -1,20 +1,22 @@
-name: gaussian_splatting
+# Tested: Ubuntu, RTX 5060 Ti (sm_120), driver 595, nvcc 13.2, torch 2.14.1+cu130.
+# The CUDA extensions are compiled against the installed torch; build them with
+# --no-build-isolation after torch is present (see README "Install").
+name: video4d
 channels:
-  - pytorch
   - conda-forge
-  - defaults
 dependencies:
-  - cudatoolkit=11.6
-  - plyfile
-  - python=3.7.13
-  - pip=22.3.1
-  - pytorch=1.12.1
-  - torchaudio=0.12.1
-  - torchvision=0.13.1
-  - tqdm
+  - python=3.10
+  - pip
   - pip:
-    - submodules/diff-gaussian-rasterization
-    - submodules/simple-knn
-    - submodules/fused-ssim
+    - --extra-index-url https://download.pytorch.org/whl/cu130
+    - torch>=2.7
+    - torchvision
+    - numpy
+    - plyfile
+    - tqdm
     - opencv-python
+    - imageio-ffmpeg
+    - pycolmap
+    - viser
+    - tensorboard
     - joblib
