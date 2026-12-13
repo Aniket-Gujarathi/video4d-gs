@@ -63,6 +63,8 @@ class GaussianModel:
         self.optimizer = None
         self.percent_dense = 0
         self.spatial_lr_scale = 0
+        self.deform = None          # DeformationField for video scenes
+        self.deform_active = False  # False during the static (coarse) stage
         self.setup_functions()
 
     def capture(self):
@@ -139,6 +141,15 @@ class GaussianModel:
         else:
             return self.pretrained_exposures[image_name]
     
+    def get_deformed(self, t):
+        """Activated (xyz, scaling, rotation) at normalized time t."""
+        if self.deform is None or not self.deform_active:
+            return self.get_xyz, self.get_scaling, self.get_rotation
+        d_xyz, d_rot, d_scale = self.deform(self._xyz, t)
+        return (self._xyz + d_xyz,
+                self.scaling_activation(self._scaling + d_scale),
+                self.rotation_activation(self._rotation + d_rot))
+
     def get_covariance(self, scaling_modifier = 1):
         return self.covariance_activation(self.get_scaling, scaling_modifier, self._rotation)
 
@@ -236,16 +247,24 @@ class GaussianModel:
             l.append('rot_{}'.format(i))
         return l
 
-    def save_ply(self, path):
+    def save_ply(self, path, t=None):
+        """Write standard 3DGS PLY. With a time t (video scenes), the Gaussians
+        are baked at that time so any static 3DGS viewer can open the file."""
         mkdir_p(os.path.dirname(path))
 
-        xyz = self._xyz.detach().cpu().numpy()
+        xyz, scale, rotation = self._xyz, self._scaling, self._rotation
+        if t is not None and self.deform is not None and self.deform_active:
+            with torch.no_grad():
+                d_xyz, d_rot, d_scale = self.deform(self._xyz, t)
+            xyz, scale = xyz + d_xyz, scale + d_scale
+            rotation = self.rotation_activation(rotation + d_rot)
+        xyz = xyz.detach().cpu().numpy()
         normals = np.zeros_like(xyz)
         f_dc = self._features_dc.detach().transpose(1, 2).flatten(start_dim=1).contiguous().cpu().numpy()
         f_rest = self._features_rest.detach().transpose(1, 2).flatten(start_dim=1).contiguous().cpu().numpy()
         opacities = self._opacity.detach().cpu().numpy()
-        scale = self._scaling.detach().cpu().numpy()
-        rotation = self._rotation.detach().cpu().numpy()
+        scale = scale.detach().cpu().numpy()
+        rotation = rotation.detach().cpu().numpy()
 
         dtype_full = [(attribute, 'f4') for attribute in self.construct_list_of_attributes()]
 

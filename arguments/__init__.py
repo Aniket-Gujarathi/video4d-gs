@@ -56,6 +56,7 @@ class ModelParams(ParamGroup):
         self.train_test_exp = False
         self.data_device = "cuda"
         self.eval = False
+        self.static = False  # ignore frames.json timing and fit a static 3DGS
         super().__init__(parser, "Loading Parameters", sentinel)
 
     def extract(self, args):
@@ -97,6 +98,15 @@ class OptimizationParams(ParamGroup):
         self.depth_l1_weight_final = 0.01
         self.random_background = False
         self.optimizer_type = "default"
+        # 4D (video) scenes: static warm-up, then the deformation field is enabled.
+        self.coarse_iterations = 3_000
+        self.grid_lr_init = 0.0016
+        self.grid_lr_final = 0.000016
+        self.deform_lr_init = 0.00016
+        self.deform_lr_final = 0.0000016
+        self.plane_tv_weight = 0.0002
+        self.time_smoothness_weight = 0.001
+        self.l1_time_planes_weight = 0.0001
         super().__init__(parser, "Optimization Parameters")
 
 def get_combined_args(parser : ArgumentParser):

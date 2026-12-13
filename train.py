@@ -50,9 +50,20 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
     gaussians = GaussianModel(dataset.sh_degree, opt.optimizer_type)
     scene = Scene(dataset, gaussians)
     gaussians.training_setup(opt)
+    deform_ckpt = None
     if checkpoint:
-        (model_params, first_iter) = torch.load(checkpoint)
+        ckpt = torch.load(checkpoint, weights_only=False)
+        model_params, first_iter = ckpt[0], ckpt[1]
+        deform_ckpt = ckpt[2] if len(ckpt) > 2 else None
         gaussians.restore(model_params, opt)
+    if gaussians.deform is not None:
+        print(f"Video scene: static warm-up for {opt.coarse_iterations} its, then 4D deformation")
+        if first_iter > opt.coarse_iterations:
+            gaussians.deform_active = True
+            gaussians.deform.training_setup(opt, gaussians.spatial_lr_scale, opt.coarse_iterations)
+            if deform_ckpt is not None:
+                gaussians.deform.load_state_dict(deform_ckpt["model"])
+                gaussians.deform.optimizer.load_state_dict(deform_ckpt["optimizer"])
 
     bg_color = [1, 1, 1] if dataset.white_background else [0, 0, 0]
     background = torch.tensor(bg_color, dtype=torch.float32, device="cuda")
@@ -73,7 +84,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
     for iteration in range(first_iter, opt.iterations + 1):
         iter_start.record()
 
+        if gaussians.deform is not None and iteration == opt.coarse_iterations + 1:
+            gaussians.deform_active = True
+            gaussians.deform.training_setup(opt, gaussians.spatial_lr_scale, iteration)
         gaussians.update_learning_rate(iteration)
+        if gaussians.deform_active:
+            gaussians.deform.update_learning_rate(iteration)
 
         # Every 1000 its we increase the levels of SH up to a maximum degree
         if iteration % 1000 == 0:
@@ -124,6 +140,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
         else:
             Ll1depth = 0
 
+        # HexPlane priors: smooth in space, smooth and sparse in time.
+        if gaussians.deform_active:
+            tv, smooth, l1_time = gaussians.deform.grid.regularizers()
+            loss = loss + opt.plane_tv_weight * tv + opt.time_smoothness_weight * smooth \
+                        + opt.l1_time_planes_weight * l1_time
+
         loss.backward()
 
         iter_end.record()
@@ -169,10 +191,17 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
                 else:
                     gaussians.optimizer.step()
                     gaussians.optimizer.zero_grad(set_to_none = True)
+                if gaussians.deform_active:
+                    gaussians.deform.optimizer.step()
+                    gaussians.deform.optimizer.zero_grad(set_to_none = True)
 
             if (iteration in checkpoint_iterations):
                 print("\n[ITER {}] Saving Checkpoint".format(iteration))
-                torch.save((gaussians.capture(), iteration), scene.model_path + "/chkpnt" + str(iteration) + ".pth")
+                deform_state = None
+                if gaussians.deform_active:
+                    deform_state = {"model": gaussians.deform.state_dict(),
+                                    "optimizer": gaussians.deform.optimizer.state_dict()}
+                torch.save((gaussians.capture(), iteration, deform_state), scene.model_path + "/chkpnt" + str(iteration) + ".pth")
 
 def prepare_output_and_logger(args):    
     if not args.model_path:

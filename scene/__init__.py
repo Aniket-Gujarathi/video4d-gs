@@ -15,6 +15,7 @@ import json
 from utils.system_utils import searchForMaxIteration
 from scene.dataset_readers import sceneLoadTypeCallbacks
 from scene.gaussian_model import GaussianModel
+from scene.deformation import DeformationField, scene_aabb
 from arguments import ModelParams
 from utils.camera_utils import cameraList_from_camInfos, camera_to_JSON
 
@@ -74,17 +75,25 @@ class Scene:
             print("Loading Test Cameras")
             self.test_cameras[resolution_scale] = cameraList_from_camInfos(scene_info.test_cameras, resolution_scale, args, scene_info.is_nerf_synthetic, True)
 
+        self.is_dynamic = scene_info.n_frames > 0 and not args.static
         if self.loaded_iter:
-            self.gaussians.load_ply(os.path.join(self.model_path,
-                                                           "point_cloud",
-                                                           "iteration_" + str(self.loaded_iter),
-                                                           "point_cloud.ply"), args.train_test_exp)
+            iter_dir = os.path.join(self.model_path, "point_cloud", "iteration_" + str(self.loaded_iter))
+            self.gaussians.load_ply(os.path.join(iter_dir, "point_cloud.ply"), args.train_test_exp)
+            deform_path = os.path.join(iter_dir, "deformation.pth")
+            if self.is_dynamic and os.path.exists(deform_path):
+                self.gaussians.deform = DeformationField.load(deform_path)
+                self.gaussians.deform_active = True
         else:
             self.gaussians.create_from_pcd(scene_info.point_cloud, scene_info.train_cameras, self.cameras_extent)
+            if self.is_dynamic:
+                aabb = scene_aabb(scene_info.point_cloud.points)
+                self.gaussians.deform = DeformationField(aabb, scene_info.n_frames).cuda()
 
     def save(self, iteration):
         point_cloud_path = os.path.join(self.model_path, "point_cloud/iteration_{}".format(iteration))
         self.gaussians.save_ply(os.path.join(point_cloud_path, "point_cloud.ply"))
+        if self.gaussians.deform is not None and self.gaussians.deform_active:
+            self.gaussians.deform.save(os.path.join(point_cloud_path, "deformation.pth"))
         exposure_dict = {
             image_name: self.gaussians.get_exposure_from_name(image_name).detach().cpu().numpy().tolist()
             for image_name in self.gaussians.exposure_mapping
