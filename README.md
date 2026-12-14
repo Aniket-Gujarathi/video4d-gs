@@ -103,6 +103,22 @@ not comparable with the HyperNeRF or 4DGS papers.
 Rows at different resolutions are not comparable with each other either:
 full-resolution scores include fine detail that downsampling removes.
 
+**Sharper undistortion (Lanczos instead of COLMAP's bilinear).** These are
+full resolution, with the same poses and 21 held-out frames. All models are
+scored against the same Lanczos frames. Sharpness is the variance of the
+Laplacian; the target frames score 326.
+
+| model | PSNR | SSIM | LPIPS ↓ | sharpness | Gaussians | train |
+|---|---|---|---|---|---|---|
+| bilinear frames, 20k its | 29.62 | 0.818 | 0.185 | 93 | 396k | 27m |
+| Lanczos frames, 20k its (default) | 29.33 | 0.808 | 0.177 | 168 | 519k | 31m |
+| Lanczos frames, 30k its | 29.27 | 0.809 | 0.169 | 181 | 580k | 54m |
+
+Renders are about 1.8× sharper and perceptually better (lower LPIPS).
+PSNR and SSIM drop slightly, the usual perception–distortion trade-off:
+when detail is slightly misaligned (residual pose error), pixel metrics
+favour blur. 30k iterations add little for 1.7× the training time.
+
 ## Repository layout
 
 | path | role |
