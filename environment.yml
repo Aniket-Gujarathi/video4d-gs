@@ -18,6 +18,9 @@ dependencies:
     - imageio-ffmpeg
     - pycolmap
     - transformers  # Depth-Anything-V2 for --depth
+    - huggingface_hub==2.7.0  # pinned: newer diffusers would downgrade it below transformers' needs
+    - diffusers==0.35.2  # SDXL inpainting for --backdrop
+    - accelerate
     - viser
     - tensorboard
     - joblib

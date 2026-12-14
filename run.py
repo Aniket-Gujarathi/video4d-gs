@@ -32,6 +32,8 @@ if __name__ == "__main__":
     p.add_argument("--static", action="store_true", help="fit a static 3DGS instead (baseline)")
     p.add_argument("--depth", action="store_true",
                    help="add a monocular depth prior (Depth-Anything-V2) to the training loss")
+    p.add_argument("--backdrop", action="store_true",
+                   help="generate a backdrop for unobserved space (SDXL; ~9 GB GPU). Prompts: make_backdrop.py")
     p.add_argument("--data_device", default="cuda", help="'cpu' saves VRAM for long clips")
     p.add_argument("--force", action="store_true", help="redo stages whose output exists")
     a = p.parse_args()
@@ -59,5 +61,8 @@ if __name__ == "__main__":
         cmd += ["-d", "depths"] if a.depth else []
         stage("train", cmd)
 
-    stage("render", ["render_video.py", "-m", model, "--export_ply", "0"])
+    if a.backdrop and (a.force or not os.path.exists(os.path.join(model, "backdrop", "backdrop.json"))):
+        stage("backdrop", ["make_backdrop.py", "-m", model])
+
+    stage("render", ["render_video.py", "-m", model, "--export_ply", "0"] + (["--backdrop"] if a.backdrop else []))
     print(f"\nDone. Videos: {model}/videos/   Viewer: python viewer.py -m {model}")

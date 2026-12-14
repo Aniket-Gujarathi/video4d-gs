@@ -6,6 +6,7 @@ Orbit with the mouse; scrub or play time with the GUI. Rendering happens on
 this machine's GPU and frames stream to the browser, so it also works over
 SSH port forwarding (ssh -L 8080:localhost:8080 host).
 """
+import os
 import time
 from argparse import ArgumentParser
 
@@ -19,6 +20,7 @@ from gaussian_renderer import render
 from scene import Scene, GaussianModel
 from utils.graphics_utils import focal2fov, fov2focal
 from video4d import paths
+from video4d.backdrop import Backdrop
 
 
 class _Intrinsics:
@@ -45,6 +47,9 @@ def main(dataset, pipe, args):
     playing = server.gui.add_checkbox("play", scene.is_dynamic)
     speed = server.gui.add_slider("loop seconds", 1.0, 30.0, 0.5, 5.0)
     max_res = server.gui.add_slider("max resolution", 256, 2048, 64, 1024)
+    bd_dir = os.path.join(dataset.model_path, "backdrop")
+    bd = Backdrop(bd_dir) if os.path.exists(os.path.join(bd_dir, "backdrop.json")) else None
+    show_bd = server.gui.add_checkbox("generated backdrop", bd is not None, disabled=bd is None)
     stats = server.gui.add_markdown("")
 
     @server.on_client_connect
@@ -72,8 +77,11 @@ def main(dataset, pipe, args):
             if w > max_res.value:
                 w, h = int(max_res.value), int(max_res.value / cam.aspect)
             tic = time.time()
-            img = render(paths.minicam(np.linalg.inv(c2w), _Intrinsics(w, h, cam.fov), t_slider.value),
-                         gaussians, pipe, bg)["render"]
+            mc = paths.minicam(np.linalg.inv(c2w), _Intrinsics(w, h, cam.fov), t_slider.value)
+            if bd is not None and show_bd.value:
+                img = bd.composite(render, mc, gaussians, pipe)
+            else:
+                img = render(mc, gaussians, pipe, bg)["render"]
             img = (img.clamp(0, 1) * 255).byte().permute(1, 2, 0).cpu().numpy()
             client.scene.set_background_image(img, format="jpeg", jpeg_quality=90)
             stats.content = f"{w}x{h} &nbsp; {1000 * (time.time() - tic):.0f} ms/frame &nbsp; " \

@@ -22,6 +22,7 @@ from gaussian_renderer import render
 from scene import Scene, GaussianModel
 from utils.general_utils import safe_state
 from video4d import paths
+from video4d.backdrop import Backdrop
 
 
 def write_mp4(path, frames, fps):
@@ -44,6 +45,10 @@ def main(dataset, pipe, args):
     out_dir = os.path.join(dataset.model_path, "videos", f"iter_{scene.loaded_iter}")
     os.makedirs(out_dir, exist_ok=True)
 
+    bd = None
+    if args.backdrop:
+        bd = Backdrop(os.path.join(dataset.model_path, "backdrop"))
+        bg = torch.zeros(3, device="cuda")  # premultiplied colour for compositing
     w2cs = [paths.w2c_of(c) for c in cams]
     points = gaussians.get_xyz.cpu().numpy()
     n = args.n_frames or len(cams)
@@ -63,11 +68,13 @@ def main(dataset, pipe, args):
     for name, plan in plans.items():
         frames, depths = [], []
         for w2c, t in tqdm(plan, desc=name):
-            pkg = render(paths.minicam(w2c, ref, t), gaussians, pipe, bg)
-            frames.append((pkg["render"].clamp(0, 1) * 255).byte().permute(1, 2, 0).cpu().numpy())
+            cam = paths.minicam(w2c, ref, t)
+            pkg = render(cam, gaussians, pipe, bg)
+            img = bd.composite(render, cam, gaussians, pipe) if bd else pkg["render"]
+            frames.append((img.clamp(0, 1) * 255).byte().permute(1, 2, 0).cpu().numpy())
             if args.depth_video:
                 depths.append(pkg["depth"][0].cpu().numpy())
-        path = os.path.join(out_dir, f"{name}.mp4")
+        path = os.path.join(out_dir, f"{name}{'_backdrop' if bd else ''}.mp4")
         write_mp4(path, frames, args.fps)
         print(f"[render] {path}")
         if depths:
@@ -97,6 +104,8 @@ if __name__ == "__main__":
     parser.add_argument("--radius", type=float, default=1.0, help="spiral radius multiplier")
     parser.add_argument("--export_ply", type=int, default=0, help="number of PLYs over time")
     parser.add_argument("--depth_video", action="store_true", help="also write <mode>_depth.mp4")
+    parser.add_argument("--backdrop", action="store_true",
+                        help="composite the generated backdrop (make_backdrop.py) -> <mode>_backdrop.mp4")
     parser.add_argument("--quiet", action="store_true")
     args = get_combined_args(parser)
     args.modes = args.modes.split(",")
