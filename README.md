@@ -61,6 +61,9 @@ Useful flags for `run.py`:
 - `--data_device cpu`: keeps images in host RAM. Use it for long clips or a small GPU.
 - `--eval`: holds out every 8th frame and reports PSNR on them.
 - `--static`: fits a static 3DGS instead, as a baseline.
+- `--depth`: adds a monocular depth prior (Depth-Anything-V2-Small, about 100 MB of
+  weights downloaded on first use). It gives cleaner geometry at no cost in image
+  quality; see Results.
 
 The prepare and train stages are skipped if their output already exists. Pass `--force` to redo them.
 
@@ -68,8 +71,9 @@ The stages can also be run on their own:
 
 ```bash
 python prepare_video.py --video clip.mp4 --scene data/scenes/clip --fps 10
-python train.py -s data/scenes/clip -m output/clip --iterations 20000
-python render_video.py -m output/clip --modes replay,fixed,bullet,spiral --export_ply 30
+python -m video4d.depth --scene data/scenes/clip            # optional depth prior
+python train.py -s data/scenes/clip -m output/clip --iterations 20000 [-d depths]
+python render_video.py -m output/clip --modes replay,fixed,bullet,spiral --export_ply 30 [--depth_video]
 ```
 
 Outputs, under `output/<name>/`:
@@ -128,6 +132,23 @@ PSNR and SSIM drop slightly, the usual perception–distortion trade-off:
 when detail is slightly misaligned (residual pose error), pixel metrics
 favour blur. 30k iterations add little for 1.7× the training time.
 
+**Monocular depth prior (`--depth`).** Depth-Anything-V2-Small predicts relative
+inverse depth for each frame (19 s for 165 frames). A robust per-frame scale and offset
+maps it onto COLMAP's points (correlation 0.93, median error 2.5%), and the
+existing 3DGS depth loss uses it. Same scene and settings as the Lanczos 20k row:
+
+| model | PSNR | SSIM | LPIPS ↓ | depth error, held-out frames ↓ | depth flicker, fixed camera ↓ | train |
+|---|---|---|---|---|---|---|
+| without depth | 29.33 | 0.808 | 0.177 | 1.46% | 2.60% | 31m |
+| with `--depth` | 29.27 | 0.809 | 0.178 | **1.30%** | **1.97%** | 32m |
+
+Depth error is the median relative inverse-depth error at COLMAP points in held-out
+frames. Flicker is the median temporal variation of rendered depth seen from a
+fixed camera. Image metrics are unchanged within noise. Geometry improves: textured
+surfaces such as the cutting board no longer carry speckled depth from the wood grain
+(compare `bullet_depth.mp4` from `render_video.py --depth_video`). Only static points
+can be checked against COLMAP, so the effect on the moving slicer is not measured.
+
 ## Repository layout
 
 | path | role |
@@ -135,6 +156,7 @@ favour blur. 30k iterations add little for 1.7× the training time.
 | `video4d/ingest.py` | frame extraction, blur rejection, timestamps |
 | `video4d/sfm.py` | pycolmap mapping and undistortion |
 | `video4d/paths.py` | camera paths (smoothing, spiral, look-at) |
+| `video4d/depth.py` | monocular depth maps and their alignment to COLMAP |
 | `scene/deformation.py` | HexPlane deformation field and regularisers |
 | `scene/`, `gaussian_renderer/`, `utils/` | 3DGS core, extended with time |
 | `prepare_video.py`, `train.py`, `render_video.py`, `viewer.py`, `run.py` | CLIs |
@@ -144,7 +166,7 @@ favour blur. 30k iterations add little for 1.7× the training time.
 - **Moving objects can corrupt camera poses.** There's no masking of moving objects before SfM yet. A planned fix is to mask them with a segmentation or optical-flow model.
 - **Feature matching runs on the CPU.** The pycolmap wheel doesn't include CUDA, so expect about 2 minutes per 150 frames.
 - **Every training frame is loaded up front.** Use `--data_device cpu` and/or `--max_frames` for long clips.
-- **No mono-depth prior is wired into `run.py`.** The upstream depth regulariser (`-d`, see the [original README](https://github.com/graphdeco-inria/gaussian-splatting#readme)) works and helps on scenes with little parallax.
+- **The depth prior is predicted frame by frame.** It is not temporally consistent; a video depth model could reduce flicker further.
 
 ## License and credits
 
@@ -155,4 +177,5 @@ The code is derived from Inria's 3D Gaussian Splatting and remains under its
 - Wu et al., *4D Gaussian Splatting for Real-Time Dynamic Scene Rendering*, CVPR 2024. Our deformation design follows this paper; the code is our own implementation.
 - Fridovich-Keil et al., *K-Planes*, CVPR 2023.
 - Schönberger & Frahm, *COLMAP*, CVPR 2016.
+- Yang et al., *Depth Anything V2*, NeurIPS 2024 (Small model, Apache-2.0).
 - Test data: Park et al., *HyperNeRF*, SIGGRAPH Asia 2021.

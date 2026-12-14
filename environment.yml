@@ -17,6 +17,7 @@ dependencies:
     - opencv-python
     - imageio-ffmpeg
     - pycolmap
+    - transformers  # Depth-Anything-V2 for --depth
     - viser
     - tensorboard
     - joblib

@@ -6,11 +6,12 @@ Modes (comma separated with --modes):
   bullet   time frozen at --freeze_t, camera moves along a spiral  - "bullet time"
   spiral   camera spirals while time advances                      - full 4D novel view
 
-    python render_video.py -m output/clip --modes replay,fixed,bullet,spiral
+    python render_video.py -m output/clip --modes replay,fixed,bullet,spiral [--depth_video]
 """
 import os
 from argparse import ArgumentParser
 
+import cv2
 import imageio_ffmpeg
 import numpy as np
 import torch
@@ -60,13 +61,22 @@ def main(dataset, pipe, args):
         plans["spiral"] = list(zip(paths.spiral(w2cs, points, n, 2, args.radius), times))
 
     for name, plan in plans.items():
-        frames = []
+        frames, depths = [], []
         for w2c, t in tqdm(plan, desc=name):
-            img = render(paths.minicam(w2c, ref, t), gaussians, pipe, bg)["render"]
-            frames.append((img.clamp(0, 1) * 255).byte().permute(1, 2, 0).cpu().numpy())
+            pkg = render(paths.minicam(w2c, ref, t), gaussians, pipe, bg)
+            frames.append((pkg["render"].clamp(0, 1) * 255).byte().permute(1, 2, 0).cpu().numpy())
+            if args.depth_video:
+                depths.append(pkg["depth"][0].cpu().numpy())
         path = os.path.join(out_dir, f"{name}.mp4")
         write_mp4(path, frames, args.fps)
         print(f"[render] {path}")
+        if depths:
+            # one colour range per video (inverse depth, near = red) so flicker stays visible
+            lo, hi = np.percentile(np.stack(depths), [1, 99])
+            cmap = [cv2.applyColorMap(np.uint8(np.clip((d - lo) / (hi - lo + 1e-8), 0, 1) * 255),
+                                      cv2.COLORMAP_TURBO)[..., ::-1] for d in depths]
+            write_mp4(os.path.join(out_dir, f"{name}_depth.mp4"), cmap, args.fps)
+            print(f"[render] {name}_depth.mp4")
 
     if args.export_ply:
         ply_dir = os.path.join(dataset.model_path, "ply_sequence")
@@ -86,6 +96,7 @@ if __name__ == "__main__":
     parser.add_argument("--freeze_t", type=float, default=0.5)
     parser.add_argument("--radius", type=float, default=1.0, help="spiral radius multiplier")
     parser.add_argument("--export_ply", type=int, default=0, help="number of PLYs over time")
+    parser.add_argument("--depth_video", action="store_true", help="also write <mode>_depth.mp4")
     parser.add_argument("--quiet", action="store_true")
     args = get_combined_args(parser)
     args.modes = args.modes.split(",")

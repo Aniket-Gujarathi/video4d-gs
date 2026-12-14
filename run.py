@@ -30,6 +30,8 @@ if __name__ == "__main__":
                    help="training downscale (1,2,4,8) or target width; -1: cap at 1600px")
     p.add_argument("--eval", action="store_true", help="hold out every 8th frame and report PSNR")
     p.add_argument("--static", action="store_true", help="fit a static 3DGS instead (baseline)")
+    p.add_argument("--depth", action="store_true",
+                   help="add a monocular depth prior (Depth-Anything-V2) to the training loss")
     p.add_argument("--data_device", default="cuda", help="'cpu' saves VRAM for long clips")
     p.add_argument("--force", action="store_true", help="redo stages whose output exists")
     a = p.parse_args()
@@ -42,6 +44,9 @@ if __name__ == "__main__":
         stage("prepare", ["prepare_video.py", "--video", a.video, "--scene", scene,
                           "--fps", str(a.fps), "--max_frames", str(a.max_frames)])
 
+    if a.depth and (a.force or not os.path.exists(os.path.join(scene, "sparse", "0", "depth_params.json"))):
+        stage("depth", ["-m", "video4d.depth", "--scene", scene])
+
     it = a.iterations
     if a.force or not os.path.exists(os.path.join(model, "point_cloud", f"iteration_{it}")):
         cmd = ["train.py", "-s", scene, "-m", model, "-r", str(a.resolution),
@@ -51,6 +56,7 @@ if __name__ == "__main__":
                "--test_iterations", str(it), "--save_iterations", str(it)]
         cmd += ["--eval"] if a.eval else []
         cmd += ["--static"] if a.static else []
+        cmd += ["-d", "depths"] if a.depth else []
         stage("train", cmd)
 
     stage("render", ["render_video.py", "-m", model, "--export_ply", "0"])
