@@ -4,6 +4,14 @@ Turn a handheld phone video of a scene with motion into a photorealistic,
 time-varying (4D) Gaussian Splatting model that you can re-render from new
 viewpoints at any moment in time.
 
+![Demo: input video, fixed novel camera, bullet time, full 4D](docs/demo.gif)
+
+*Left to right: the input phone video, then renders from the trained 4D model.
+A fixed new camera while time plays, bullet time (time frozen, camera moves),
+and camera and time moving together. Scene: HyperNeRF `slice-banana`, 165
+frames, 20k iterations, about 31 min of training on an RTX 5060 Ti.
+[Higher-quality mp4](docs/demo.mp4).*
+
 Built on the official [3D Gaussian Splatting](https://github.com/graphdeco-inria/gaussian-splatting)
 code (rasterizer, densification, depth and exposure handling). It adds a
 video ingest stage, COLMAP poses through pycolmap, and a 4DGS-style HexPlane
