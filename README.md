@@ -7,8 +7,9 @@ viewpoints at any moment in time.
 Built on the official [3D Gaussian Splatting](https://github.com/graphdeco-inria/gaussian-splatting)
 code (rasterizer, densification, depth and exposure handling). It adds a
 video ingest stage, COLMAP poses through pycolmap, and a 4DGS-style HexPlane
-deformation field. The upstream README is kept in
-[docs/UPSTREAM_3DGS.md](docs/UPSTREAM_3DGS.md).
+deformation field. For the upstream options (e.g. depth regularisation,
+exposure compensation) see the
+[original README](https://github.com/graphdeco-inria/gaussian-splatting#readme).
 
 ```
 phone.mp4
@@ -135,7 +136,7 @@ favour blur. 30k iterations add little for 1.7× the training time.
 - **Moving objects can corrupt camera poses.** There's no masking of moving objects before SfM yet. A planned fix is to mask them with a segmentation or optical-flow model.
 - **Feature matching runs on the CPU.** The pycolmap wheel doesn't include CUDA, so expect about 2 minutes per 150 frames.
 - **Every training frame is loaded up front.** Use `--data_device cpu` and/or `--max_frames` for long clips.
-- **No mono-depth prior is wired into `run.py`.** The upstream depth regulariser (`-d`, see [docs/UPSTREAM_3DGS.md](docs/UPSTREAM_3DGS.md)) works and helps on scenes with little parallax.
+- **No mono-depth prior is wired into `run.py`.** The upstream depth regulariser (`-d`, see the [original README](https://github.com/graphdeco-inria/gaussian-splatting#readme)) works and helps on scenes with little parallax.
 
 ## License and credits
 
